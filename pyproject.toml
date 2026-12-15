@@ -1,0 +1,12 @@
+[project]
+name = "projet-12"
+version = "0.1.0"
+description = "Extrayez des données multimodales de sites web"
+readme = "README.md"
+authors = [
+    { name = "Clément Ghoris" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "feedparser>=6.0.14",
+]
