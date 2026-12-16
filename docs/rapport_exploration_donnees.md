@@ -121,3 +121,13 @@ Chaque source est évaluée selon les critères cité ci-dessous :
 - **Format de stockage recommandé** : JSON horodaté (raw/); images téléchargées dans un stockage organisé par {source}/{date}/{id}, format d'origine conversé (pas de conversion ni de compression), reliées à la base par chemin_image.
 - **Stratégie pour les images** : url_image toujours stockée; test d'accessibilité (requête HEAD) alimentant statut_image; téléchargement uniquement si le *robots.txt* du domaine d'origine l'autorise -> chemin_image rempli en cas de succès, null sinon.
 - **Limite d'usage des images** : Les images téléchargées sont conservées pour un usage strictement privé et ne peuvent pas être redistribuées : les CGU des sites d'origine en interdisent la reproduction et la diffusion.
+
+## 5. Conclusion
+Nous avons au total 5 sources d'informations différentes (EN et FR) répartis en 3 catégories :
+- Le dataset académique FakeNewsNet contenant des informations multimodales (texte + image) + des labels pouvant servir au futur entraînement du modèle. Cependant, les articles sont datés (avant 2020).
+- Les fact-checker cotenant uniquement du texte + des labels ClaimReview nécessitant une normalisation. Les articles sont cependant récents.
+- La presse contenant des informations multimodales (texte + image) mais ne contenant pas de labels. Elle apportera du contenu pour la prédiciton du modèle.
+
+Différents types de sources qui nécessiteront pour chacun une méthode d'extraction appropriée. Les données extraites devront suivre un schéma de données commun nécessaire pour la suite du projet.
+
+Le scraping web a volontairmeent été évité car souvent interdit dans les conditions  générales d'utilisation des sites web et jugé "trop fragile" dans sa méthode de fonctionnement. Un simple changement dans les balises HTML du site peut rendre le script inutilisable.
