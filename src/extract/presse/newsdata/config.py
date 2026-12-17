@@ -40,6 +40,9 @@ class Config(BaseConfig):
     size: int = DEFAULT_SIZE  # nb d'articles par page
     max_articles: int = DEFAULT_MAX_ARTICLES  # nb max d'articles conserves
     max_pages: int = 0  # nb max de pages requetees, 0 = illimite (le quota arrete)
+    scrape_articles: bool = True  # texte complet via scraping de la page si le contenu API manque
+    min_scrape_chars: int = 200  # seuil de texte extrait considere comme un article complet
+    min_paragraph_chars: int = 40  # fallback scraping : ignore les <p> plus courts (nav/pied de page)
     api_key: str = ""  # resolu dans parse_args (NEWSDATA_API_KEY)
     output_dir: Path = DEFAULT_OUTPUT_DIR
     user_agent: str = DEFAULT_USER_AGENT
@@ -60,6 +63,9 @@ class StatsRun(StatsRunImages):
     articles_recus: int = 0  # articles retournes par l'API (avant filtres client)
     articles_sans_url: int = 0  # article sans url (url_originale obligatoire)
     articles_doublons: int = 0  # id deja vu dans la run (anti-doublon)
+    textes_scrapes: int = 0  # texte complet recupere par scraping de la page article
+    textes_scrapes_echoues: int = 0  # scraping echoue -> article ignore (NON sauvegarde)
+    textes_robots_bloques: int = 0  # robots.txt interdit la page -> article ignore (NON sauvegarde)
 
 
 def load_newsdata_api_key(env_file: Path = ENV_FILE) -> str:
@@ -119,6 +125,13 @@ def parse_args(argv: list[str] | None = None) -> Config:
                         help="Nombre max de pages requetees, 0 = illimite (defaut: 0)")
     parser.add_argument("--max-images", type=int, default=0, metavar="N",
                         help="Nombre max d'images telechargees, 0 = illimite (defaut: 0)")
+    parser.add_argument("--no-scrape", dest="scrape_articles", action="store_false",
+                        help="Ne pas scraper les pages articles quand le contenu API manque (plan gratuit) : "
+                             "l'article est alors sauvegarde avec la meta_description")
+    parser.add_argument("--min-scrape-chars", type=int, default=200, metavar="N",
+                        help="Seuil de caracteres extrait d'une page pour valider le texte scrape (defaut: 200)")
+    parser.add_argument("--min-paragraph-chars", type=int, default=40, metavar="N",
+                        help="Fallback scraping sans conteneur semantique : ignore les <p> plus courts que ce seuil (defaut: 40)")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
                         help=f"Repertoire de sortie (defaut: {DEFAULT_OUTPUT_DIR})")
     parser.add_argument("--delay", type=float, default=1.0,
@@ -137,6 +150,9 @@ def parse_args(argv: list[str] | None = None) -> Config:
         size=args.size,
         max_articles=args.max_articles,
         max_pages=args.max_pages,
+        scrape_articles=args.scrape_articles,
+        min_scrape_chars=args.min_scrape_chars,
+        min_paragraph_chars=args.min_paragraph_chars,
         api_key=load_newsdata_api_key(),
         max_images=args.max_images,
         output_dir=args.output_dir.expanduser().resolve(),

@@ -5,9 +5,11 @@ import logging
 from ...commun.http import HttpClient
 from ...commun.images import RobotsCache
 from ...commun.pipeline import finalize_run, make_rapport, process_article, start_run
-from .article import newsdata_to_article
+from ...commun.schema import clean_text
+from .article import content_complet, newsdata_to_article
 from .config import API_BASE_URL, Config, StatsRun
 from .connexion import ApiQuotaError, NewsDataClient
+from .scraping import RobotsBlockedError, ScrapingError, fetch_article_text
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +63,34 @@ def run_pipeline(config: Config) -> dict:
                 continue
             ids_vus.add(article["id"])
 
+            # Texte complet : si le plan API ne fournit pas 'content' (gratuit), on scrape
+            # la page de l'article (robots.txt verifie). Si le scraping echoue ou est
+            # interdit, l'article n'est PAS sauvegarde : on passe a l'article suivant.
+            if config.scrape_articles and not content_complet(result):
+                try:
+                    texte_complet = fetch_article_text(
+                        http, robots, article["url_originale"],
+                        min_chars=config.min_scrape_chars,
+                        min_paragraph_chars=config.min_paragraph_chars,
+                    )
+                except RobotsBlockedError as exc:
+                    stats.textes_robots_bloques += 1
+                    logger.warning("scraping interdit par robots.txt, article NON sauvegarde id=%s: %s", article["id"], exc)
+                    continue
+                except ScrapingError as exc:
+                    stats.textes_scrapes_echoues += 1
+                    logger.warning("scraping echoue, article NON sauvegarde id=%s: %s", article["id"], exc)
+                    stats.erreurs.append({
+                        "etape": "scraping",
+                        "article_id": article["id"],
+                        "url": article["url_originale"],
+                        "erreur": str(exc),
+                    })
+                    continue
+                article["texte"] = clean_text(result.get("title") or "", texte_complet)
+                stats.textes_scrapes += 1
+                logger.debug("texte complet scrape id=%s (%d caracteres)", article["id"], len(texte_complet))
+
             try:
                 process_article(http, robots, article, config, run, stats)
             except Exception as exc:
@@ -107,6 +137,13 @@ def run_pipeline(config: Config) -> dict:
                 "size": config.size,
                 "max_pages": config.max_pages or None,
                 "max_articles": config.max_articles,
+            },
+            "scraping": {
+                "active": config.scrape_articles,
+                "min_scrape_chars": config.min_scrape_chars,
+                "min_paragraph_chars": config.min_paragraph_chars,
+                "note": "texte complet recupere sur la page article (robots.txt) quand le champ "
+                        "'content' de l'API est indisponible (plan gratuit) ; article ignore sinon",
             },
             "powered_by": POWERED_BY,
         },

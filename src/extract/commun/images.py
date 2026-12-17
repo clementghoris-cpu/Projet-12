@@ -14,12 +14,12 @@ import logging
 import re
 from pathlib import Path
 from urllib.parse import urlparse
-from urllib.robotparser import RobotFileParser
 
 import requests
 
 from .config import BaseConfig
 from .http import HttpClient
+from .robots import RobotsRules, parse_robots
 from .schema import extract_domain
 from .stats import StatsRunImages
 
@@ -44,28 +44,30 @@ _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 class RobotsCache:
-    """Cache domaine -> autorisation robots.txt pour le User-Agent du run."""
+    """Cache domaine -> regles robots.txt parsees ; l'autorisation est evaluee PAR URL
+    (les regles robots.txt dependent du chemin, on ne cache pas le verdict)."""
 
     def __init__(self, client: HttpClient):
         self.client = client
-        self._cache: dict[str, bool] = {}
+        self._cache: dict[str, RobotsRules | None] = {}
 
     def allows(self, domain: str, url: str) -> bool:
         if domain not in self._cache:
             content = self.client.fetch_robots_txt(domain)
             if content is None:
                 # robots.txt illisible (erreur reseau, statut anormal) : conservateur
-                self._cache[domain] = False
+                self._cache[domain] = None
             else:
-                parser = RobotFileParser()
-                parser.set_url(f"https://{domain}/robots.txt")
-                parser.parse(content.splitlines())
-                self._cache[domain] = parser.can_fetch(self.client.user_agent, url)
-            logger.debug(
-                "robots.txt %s: autorise=%s pour %s (ua=%s)",
-                domain, self._cache[domain], url, self.client.user_agent,
-            )
-        return self._cache[domain]
+                # parser RFC 9309 maison (urllib.robotparser perd le groupe '*' sur
+                # certains robots.txt, ex. bbc.co.uk avec une ligne vide apres User-agent)
+                self._cache[domain] = parse_robots(content)
+        rules = self._cache[domain]
+        allowed = rules.can_fetch(self.client.user_agent, url) if rules is not None else False
+        logger.debug(
+            "robots.txt %s: autorise=%s pour %s (ua=%s)",
+            domain, allowed, url, self.client.user_agent,
+        )
+        return allowed
 
 
 def guess_extension(url: str, content_type: str | None) -> str:

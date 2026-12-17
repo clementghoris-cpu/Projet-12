@@ -29,6 +29,14 @@ def normalize_langue(language: str | None, default: str) -> str:
     return _LANGUAGE_TO_ISO.get(lang, default)
 
 
+def content_complet(result: dict) -> str:
+    """Champ 'content' de l'API s'il est reel (plan payant) ; '' si placeholder (plan gratuit)."""
+    content = (result.get("content") or "").strip()
+    if content.upper() == _CONTENT_PLACEHOLDER:
+        return ""
+    return content
+
+
 def newsdata_to_article(result: dict, default_langue: str, date_collecte: datetime) -> dict:
     """Mappe un article brut de l'API vers le schema cible.
 
@@ -42,10 +50,7 @@ def newsdata_to_article(result: dict, default_langue: str, date_collecte: dateti
     url = (result.get("url") or "").strip()
     media = result.get("media") or {}
     source_info = result.get("source") or {}
-    content = (result.get("content") or "").strip()
-    if content.upper() == _CONTENT_PLACEHOLDER:
-        content = ""
-    body = content or (result.get("meta_description") or "")
+    body = content_complet(result) or (result.get("meta_description") or "")
     source = (
         extract_domain(source_info.get("url") or "")
         or extract_domain(url)
