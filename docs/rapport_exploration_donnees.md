@@ -118,6 +118,17 @@ Chaque source est évaluée selon les critères cités ci-dessous :
 | label_verdict | enum | non | oui | oui | non | Label fakenews ou réel |
 | date_collecte | datetime | oui | oui | oui | oui | Date à laquelle l'agent a récupéré l'article |
 
+- **Identifiant déterministe** : Pour chaque article, on génère un identifiant déterministe pour éviter les doublons si le script récupère deux fois le même article. deux options :
+        - l'ID natif de la source, péfixé : 
+            <code>
+                id = f"fakenewsnet:{article_id}"      # id du CSV Kaggle
+                id = f"newsdata:{response['articleId']}"  # NewsData.io fournit un article_id
+            </code>
+        - un hash déterministe quand la source n'a pas d'ID :
+            <code>
+                import hashlib
+                id = "silicon:" + hashlib.sha256(url_originale.encode()).hexdigest()[:16]
+            </code>
 - **Format de stockage recommandé** : JSON horodaté (raw/); images téléchargées dans un stockage organisé par {source}/{date}/{id}, format d'origine conservé (pas de conversion ni de compression), reliées à la base par chemin_image.
 - **Stratégie pour les images** : url_image toujours stockée; test d'accessibilité (requête HEAD) alimentant statut_image; téléchargement uniquement si le *robots.txt* du domaine d'origine l'autorise -> chemin_image rempli en cas de succès, null sinon.
 - **Limite d'usage des images** : Les images téléchargées sont conservées pour un usage strictement privé et ne peuvent pas être redistribuées : les CGU des sites d'origine en interdisent la reproduction et la diffusion.
