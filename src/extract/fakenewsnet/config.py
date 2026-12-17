@@ -1,21 +1,16 @@
 """Configuration, constantes et compteurs de run de l'extracteur FakeNewsNet."""
 
 import argparse
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
-# Racine du projet (src/extract/fakenewsnet/config.py -> Projet-12)
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+from ..commun.config import PROJECT_ROOT, BaseConfig
+from ..commun.stats import StatsRunImages
 
 DEFAULT_INPUT_DIR = PROJECT_ROOT / "ressources" / "FakeNewsNet"
 DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "ressources" / "data" / "raw" / "fakenewsnet"
 
 DEFAULT_USER_AGENT = "CheckItAI-Pipeline/0.1 (Projet-12, extraction FakeNewsNet)"
-
-# Valeurs possibles du champ statut_image (schema cible du rapport)
-STATUT_ACCESSIBLE_TELECHARGEE = "accessible_telechargee"
-STATUT_ACCESSIBLE_NON_TELECHARGEE = "accessible_non_telechargee"
-STATUT_MORTE = "morte"
 
 # Fichiers source retenus : (nom du fichier, dataset, label_verdict).
 # PolitiFact_fake_news_content.csv est volontairement exclu : il est
@@ -29,43 +24,19 @@ SOURCE_FILES: tuple[tuple[str, str, str], ...] = (
 
 
 @dataclass
-class Config:
-    """Parametres d'une run d'extraction."""
+class Config(BaseConfig):
+    """Parametres d'une run d'extraction FakeNewsNet."""
 
     input_dir: Path = DEFAULT_INPUT_DIR
     output_dir: Path = DEFAULT_OUTPUT_DIR
-    max_per_file: int = 0  # 0 = tous les articles de chaque fichier
-    delay: float = 1.0  # delai en secondes entre deux requetes HTTP
-    timeout: float = 10.0  # timeout HTTP en secondes
-    verbose: bool = False  # True = logs niveau DEBUG
-    # Parametres fixes, non exposes en CLI
-    download_images: bool = True
-    max_images: int = 0  # 0 = pas de limite de telechargement
+    max_per_file: int = 0  # 0 = tous les articles de chaque fichier CSV
+    # download_images / max_images sont herites de BaseConfig (fixes, non exposes en CLI)
     user_agent: str = DEFAULT_USER_AGENT
-
-    def to_dict(self) -> dict:
-        return {k: str(v) if isinstance(v, Path) else v for k, v in asdict(self).items()}
 
 
 @dataclass
-class StatsRun:
-    """Compteurs KPIs d'une run. to_dict() produit les cles du rapport de run."""
-
-    articles_lus: int = 0
-    articles_ecrits: int = 0
-    dates_publication_manquantes: int = 0
-    images_avec_url: int = 0
-    images_accessibles: int = 0
-    images_mortes: int = 0
-    images_telechargees: int = 0
-    images_non_telechargees: int = 0
-    images_robots_bloquees: int = 0
-    images_contenu_non_image: int = 0
-    # Erreurs detaillees (contexte + exception), tracees aussi dans les logs
-    erreurs: list[dict] = field(default_factory=list)
-
-    def to_dict(self) -> dict:
-        return asdict(self)
+class StatsRun(StatsRunImages):
+    """Compteurs KPIs d'une run FakeNewsNet (base commune + images, via StatsRunImages)."""
 
 
 def parse_args(argv: list[str] | None = None) -> Config:

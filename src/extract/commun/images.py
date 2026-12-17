@@ -1,6 +1,6 @@
-"""Strategie image : accessibilite (HEAD), robots.txt, telechargement.
+"""Strategie image commune : accessibilite (HEAD), robots.txt, telechargement.
 
-Regles (rapport d'exploration) :
+Regles (rapport d'exploration, section 4) :
 - url_image toujours conservee dans le JSON ;
 - test d'accessibilite -> statut_image (accessible_telechargee /
   accessible_non_telechargee / morte) ;
@@ -18,17 +18,17 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
-from .article import extract_domain
-from .config import (
-    STATUT_ACCESSIBLE_NON_TELECHARGEE,
-    STATUT_ACCESSIBLE_TELECHARGEE,
-    STATUT_MORTE,
-    Config,
-    StatsRun,
-)
-from .connexion import HttpClient
+from .config import BaseConfig
+from .http import HttpClient
+from .schema import extract_domain
+from .stats import StatsRunImages
 
 logger = logging.getLogger(__name__)
+
+# Valeurs possibles du champ statut_image (schema cible du rapport)
+STATUT_ACCESSIBLE_TELECHARGEE = "accessible_telechargee"
+STATUT_ACCESSIBLE_NON_TELECHARGEE = "accessible_non_telechargee"
+STATUT_MORTE = "morte"
 
 _CONTENT_TYPE_EXT = {
     "image/jpeg": ".jpg",
@@ -84,12 +84,12 @@ def safe_filename(article_id: str) -> str:
     return _SAFE_FILENAME_RE.sub("_", article_id)
 
 
-def _set_non_telechargee(article: dict, stats: StatsRun) -> None:
+def _set_non_telechargee(article: dict, stats: StatsRunImages) -> None:
     article["statut_image"] = STATUT_ACCESSIBLE_NON_TELECHARGEE
     stats.images_non_telechargees += 1
 
 
-def process_image(client: HttpClient, robots: RobotsCache, article: dict, config: Config, date_dir: str, stats: StatsRun) -> None:
+def process_image(client: HttpClient, robots: RobotsCache, article: dict, config: BaseConfig, date_dir: str, stats: StatsRunImages) -> None:
     """Remplit statut_image et chemin_image de l'article (mutation in place)."""
     url_image = article.get("url_image")
     if not url_image:

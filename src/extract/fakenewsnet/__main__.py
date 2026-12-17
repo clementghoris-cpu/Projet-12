@@ -10,8 +10,9 @@ Options : --help
 import json
 import logging
 
+from ..commun.logs import setup_logging
 from .config import parse_args
-from .pipeline import run_pipeline, setup_logging
+from .pipeline import run_pipeline
 
 logger = logging.getLogger(__name__)
 

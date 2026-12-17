@@ -1,14 +1,12 @@
 """Construction de l'article (schema cible) a partir d'une ligne CSV FakeNewsNet."""
 
-import html
 import re
 from datetime import UTC, datetime
-from urllib.parse import urlparse
+
+from ..commun.schema import clean_text, extract_domain, make_article
 
 # Format d'export Mongo trouve dans publish_date : {'$date': 1474243200000}
 _MONGO_DATE_RE = re.compile(r"\$date['\"]?\s*:\s*(\d+)")
-_TAG_RE = re.compile(r"<[^>]+>")
-_MULTI_BLANK_LINES_RE = re.compile(r"\n{3,}")
 
 
 def parse_publish_date(raw: str) -> datetime | None:
@@ -25,40 +23,9 @@ def parse_publish_date(raw: str) -> datetime | None:
         return None
 
 
-def extract_domain(url: str) -> str | None:
-    """Domaine nu (sans www.) d'une URL. None si l'URL est vide ou invalide."""
-    url = (url or "").strip()
-    if not url:
-        return None
-    if "://" not in url:
-        url = "http://" + url
-    host = urlparse(url).hostname
-    if not host:
-        return None
-    return host.removeprefix("www.")
-
-
 def make_id(dataset: str, row_id: str) -> str:
     """Identifiant deterministe : stable d'une run a l'autre (anti-doublon)."""
     return f"fakenewsnet_{dataset}_{(row_id or '').strip()}"
-
-
-def to_iso_utc(dt: datetime | None) -> str | None:
-    """datetime -> chaine ISO 8601 UTC (...Z). None reste None."""
-    if dt is None:
-        return None
-    return dt.astimezone(UTC).isoformat().replace("+00:00", "Z")
-
-
-def clean_text(title: str, text: str) -> str:
-    """Concatene titre + corps puis nettoie : entites HTML, balises, espaces."""
-    parts = [part for part in (title.strip(), text.strip()) if part]
-    raw = "\n\n".join(parts)
-    raw = html.unescape(raw)
-    raw = _TAG_RE.sub(" ", raw)
-    raw = raw.replace("\r\n", "\n").replace("\r", "\n")
-    raw = _MULTI_BLANK_LINES_RE.sub("\n\n", raw)
-    return raw.strip()
 
 
 def row_to_brut(row: dict, dataset: str, label: str) -> dict:
@@ -78,10 +45,10 @@ def row_to_brut(row: dict, dataset: str, label: str) -> dict:
 
 
 def build_article(brut: dict, date_collecte: datetime) -> dict:
-    """Mappe un article brut vers le schema cible.
+    """Mappe un article brut vers le schema cible (commun.schema.make_article).
 
     Les champs image (statut_image, chemin_image) restent None : ils sont
-    remplis ensuite par images.process_image.
+    remplis ensuite par commun.pipeline.process_article.
     """
     domain = (
         extract_domain(brut["source"])
@@ -90,16 +57,14 @@ def build_article(brut: dict, date_collecte: datetime) -> dict:
         or "unknown"
     )
     url_originale = (brut["url"] or brut["canonical_link"] or "").strip() or None
-    return {
-        "id": brut["id"],
-        "texte": clean_text(brut["title"], brut["text"]),
-        "url_image": (brut["top_img"] or "").strip() or None,
-        "statut_image": None,
-        "chemin_image": None,
-        "date_publication": to_iso_utc(parse_publish_date(brut["publish_date_raw"])),
-        "source": domain,
-        "langue": "en",
-        "url_originale": url_originale,
-        "label_verdict": brut["label"],
-        "date_collecte": to_iso_utc(date_collecte),
-    }
+    return make_article(
+        id=brut["id"],
+        texte=clean_text(brut["title"], brut["text"]),
+        url_image=(brut["top_img"] or "").strip() or None,
+        date_publication=parse_publish_date(brut["publish_date_raw"]),
+        source=domain,
+        langue="en",
+        url_originale=url_originale,
+        label_verdict=brut["label"],
+        date_collecte=date_collecte,
+    )
