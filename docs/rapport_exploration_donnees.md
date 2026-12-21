@@ -83,8 +83,8 @@ Chaque source est évaluée selon les critères cités ci-dessous :
 - **Mise à jour** : Flux continu
 - **Champs disponibles** :  id, title, meta_description, content, url, published_at, fetched_at, datatype, language, country, category, keyword, creator, duplicate, media (image_url, video_url), source, ai
 - **Droits d'usage** : (Date consultation CGU : 15/12/26) Projet académique autorisé, diffusion du dataset interdit. NewsData s'engage à respecter les restrictions de crawl (robots.txt, sites protégés), obligation d'afficher "Powered by NewsData.io API" avec un lien url à côté de toute implémentation ou affichage des données.
-- **Méthode d'extraction** : API REST, mapping des champs vers le schéma cible
-- **Limites** : quota gratuit limité à 200 crédits par jour (1 - 10 articles par crédit). Historique de maximum 48 heures, données différées de 12 heures
+- **Méthode d'extraction** : API REST, scraping, mapping des champs vers le schéma cible
+- **Limites** : quota gratuit limité à 200 crédits par jour (1 - 10 articles par crédit). Historique de maximum 48 heures, données différées de 12 heures. Texte de l'article non disponible dans la réponse API pour le plan gratuit; nécessite le scraping sur le site web (si robots.txt l'autorise)
 
 ##### 3.2.3.2 Flux RSS Silicon.fr (actualité tech)
 - **Source** : http://www.silicon.fr/feed
@@ -119,16 +119,21 @@ Chaque source est évaluée selon les critères cités ci-dessous :
 | date_collecte | datetime | oui | oui | oui | oui | Date à laquelle l'agent a récupéré l'article |
 
 - **Identifiant déterministe** : Pour chaque article, on génère un identifiant déterministe pour éviter les doublons si le script récupère deux fois le même article. deux options :
+
         - l'ID natif de la source, péfixé : 
+
             <code>
-                id = f"fakenewsnet:{article_id}"      # id du CSV Kaggle
-                id = f"newsdata:{response['articleId']}"  # NewsData.io fournit un article_id
+                id = f"fakenewsnet:{article_id}"            # id du CSV Kaggle
+                id = f"newsdata:{response['articleId']}"    # NewsData.io fournit un article_id
             </code>
+
         - un hash déterministe quand la source n'a pas d'ID :
+
             <code>
                 import hashlib
                 id = "silicon:" + hashlib.sha256(url_originale.encode()).hexdigest()[:16]
             </code>
+
 - **Format de stockage recommandé** : JSON horodaté (raw/); images téléchargées dans un stockage organisé par {source}/{date}/{id}, format d'origine conservé (pas de conversion ni de compression), reliées à la base par chemin_image.
 - **Stratégie pour les images** : url_image toujours stockée; test d'accessibilité (requête HEAD) alimentant statut_image; téléchargement uniquement si le *robots.txt* du domaine d'origine l'autorise -> chemin_image rempli en cas de succès, null sinon.
 - **Limite d'usage des images** : Les images téléchargées sont conservées pour un usage strictement privé et ne peuvent pas être redistribuées : les CGU des sites d'origine en interdisent la reproduction et la diffusion.
@@ -140,5 +145,3 @@ Nous avons au total 5 sources d'informations différentes (EN et FR) réparties 
 - La presse contenant des informations multimodales (texte + image) mais ne contenant pas de labels. Elle apportera du contenu pour la prédiction du modèle.
 
 Différents types de sources qui nécessiteront pour chacun une méthode d'extraction appropriée. Les données extraites devront suivre un schéma de données commun nécessaire pour la suite du projet.
-
-Le scraping web a volontairement été évité car souvent interdit dans les conditions générales d'utilisation des sites web et jugé "trop fragile" dans sa méthode de fonctionnement. Un simple changement dans les balises HTML du site peut rendre le script inutilisable.
