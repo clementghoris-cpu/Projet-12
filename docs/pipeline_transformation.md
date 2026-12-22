@@ -1,7 +1,10 @@
 # Pipeline de transformation
 ## lecture -> traitement -> export
 ### Lecture
-Le script va charger tous les 'articles_*.json' du dossier 'ressources/raw/'.  
+Le script charge les 'articles_*.json' en attente du dossier 'ressources/data/raw/' (et de ses sous-dossiers). Les fichiers déjà traités portent le suffixe '.processed' et sont ignorés ; l'option `--replay` les relit (suffixe ignoré pour la traçabilité) afin de rejouer l'historique, par exemple après une correction de code.  
+
+### Marquage des raw traités
+Après un export réussi, chaque fichier raw lu est renommé en 'articles_<run_ts>.json.processed' pour ne pas être relu à la run suivante (le renommage est tracé dans le rapport de run via le champ 'processed_as'). Un fichier illisible (JSON invalide) reste en attente pour investigation. Si aucun fichier lisible n'est en attente, la run se termine sans export.
 
 ### Traitement
 #### Nettoyage du texte
