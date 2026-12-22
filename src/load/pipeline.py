@@ -1,11 +1,16 @@
 """Pipeline de loading : lecture Parquet -> insertion PostgreSQL.
 
 Etapes :
-1. Decouverte du fichier articles_*.parquet le plus recent dans input_dir ;
+1. Decouverte des fichiers articles_*.parquet en attente dans input_dir
+   (ceux deja traites portent le suffixe '.processed' et sont ignores) ;
 2. Creation de la table si absente (schema.py, SQLAlchemy Core) ;
-3. Insertion des lignes avec gestion des doublons (on_conflict_do_nothing
-   sur la cle primaire id) ;
+3. Insertion de chaque fichier dans l'ordre chronologique (run_ts dans le
+   nom), avec gestion des doublons (on_conflict_do_nothing sur la cle
+   primaire id), puis renommage en '.processed' apres commit ;
 4. Rapport de run JSON.
+
+Un fichier en erreur reste en attente : il sera repris au prochain run
+(les insertions etant idempotentes, le re-jeu est sans risque).
 """
 
 import logging
@@ -24,18 +29,31 @@ from .schema import COLONNES, articles, metadata
 logger = logging.getLogger(__name__)
 
 
-def _find_latest_parquet(input_dir: Path) -> Path | None:
-    """Retourne le fichier articles_*.parquet le plus recent (mtime)."""
+def _find_pending_parquets(input_dir: Path) -> list[Path]:
+    """Retourne les articles_*.parquet en attente de chargement, tries par run_ts.
+
+    Les fichiers deja traites sont renommes en 'articles_<run_ts>.parquet.processed',
+    qui ne matche plus le pattern. Le tri sur le nom (run_ts horodate
+    %Y%m%d_%H%M%S) garantit l'ordre chronologique des runs de transform.
+    """
     if not input_dir.exists():
         logger.error("repertoire inexistant: %s", input_dir)
-        return None
-    files = list(input_dir.glob("articles_*.parquet"))
-    if not files:
-        logger.warning("aucun fichier parquet dans %s", input_dir)
-        return None
-    latest = max(files, key=lambda p: p.stat().st_mtime)
-    logger.info("fichier le plus recent: %s", latest.name)
-    return latest
+        return []
+    files = sorted(input_dir.glob("articles_*.parquet"))
+    if files:
+        logger.info("%d fichier(s) parquet en attente : %s",
+                    len(files), [f.name for f in files])
+    else:
+        logger.warning("aucun fichier parquet en attente dans %s", input_dir)
+    return files
+
+
+def _mark_processed(path: Path) -> Path:
+    """Renomme un parquet traite en suffixant '.processed' (exclu des prochains runs)."""
+    processed = path.with_name(path.name + ".processed")
+    path.rename(processed)
+    logger.info("fichier marque comme traite : %s -> %s", path.name, processed.name)
+    return processed
 
 
 def _insert_dataframe(conn, df: pd.DataFrame, source: str) -> dict:
@@ -61,9 +79,11 @@ def _insert_dataframe(conn, df: pd.DataFrame, source: str) -> dict:
             insert(articles)
             .values(**record)
             .on_conflict_do_nothing(index_elements=["id"])
+            .returning(articles.c.id)
         )
-        result = conn.execute(stmt)
-        if result.rowcount > 0:
+        # rowcount vaut -1 avec psycopg3 : on distingue insertion et doublon
+        # via RETURNING (une ligne retournee = inseree, aucune = doublon ignore).
+        if conn.execute(stmt).fetchone() is not None:
             inserted += 1
         else:
             skipped += 1
@@ -92,27 +112,39 @@ def run_pipeline(config: LoadConfig) -> dict:
         "erreurs": [],
     }
 
-    parquet_file = _find_latest_parquet(config.input_dir)
-    if parquet_file is None:
-        logger.warning("aucun fichier parquet a charger")
+    parquet_files = _find_pending_parquets(config.input_dir)
+    if not parquet_files:
         return stats
 
     engine = create_engine(config.sqlalchemy_url)
 
     try:
+        # Creation de la table si absente
         with engine.begin() as conn:
-            # Creation de la table si absente
             metadata.create_all(conn)
-            logger.info("table articles prete (schema SQLAlchemy applique)")
+        logger.info("table articles prete (schema SQLAlchemy applique)")
 
+        for parquet_file in parquet_files:
             try:
-                df = pd.read_parquet(parquet_file)
-                logger.info("lecture %s: %d lignes, %d colonnes",
-                            parquet_file.name, len(df), len(df.columns))
-                result = _insert_dataframe(conn, df, parquet_file.name)
+                # Transaction par fichier : en cas d'erreur, rollback complet
+                # et le fichier reste en attente pour le prochain run.
+                with engine.begin() as conn:
+                    df = pd.read_parquet(parquet_file)
+                    logger.info("lecture %s: %d lignes, %d colonnes",
+                                parquet_file.name, len(df), len(df.columns))
+                    result = _insert_dataframe(conn, df, parquet_file.name)
+                # Commit effectue : on marque le fichier comme traite.
+                result["processed_as"] = _mark_processed(parquet_file).name
                 stats["fichiers_traites"].append(result)
                 stats["total_inseres"] += result["inseres"]
                 stats["total_doublons"] += result["doublons"]
+            except OperationalError as exc:
+                logger.error("connexion PostgreSQL perdue sur %s: %s", parquet_file.name, exc)
+                stats["erreurs"].append({
+                    "fichier": parquet_file.name,
+                    "erreur": f"connexion: {exc}",
+                })
+                break  # inutile de continuer si la base est injoignable
             except Exception as exc:
                 logger.exception("erreur sur fichier %s", parquet_file.name)
                 stats["erreurs"].append({
