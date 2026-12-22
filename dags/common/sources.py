@@ -14,7 +14,13 @@ Configuration de la Variable 'active_sources' (JSON) :
     }
 
 Une source desactivee (false) est skippee proprement dans son DAG d'extraction :
-aucun dataset n'est emis, ce qui ne bloque pas la pipeline en aval.
+aucun dataset n'est emis. Pour le schedule ET de transform_articles, une source
+inactive via la Variable est exclue de la condition. Le toggle pause de l'UI
+n'est PAS pris en compte : Airflow 3 interdit l'acces a la base de metadonnees
+depuis le code des DAGs (RuntimeError "Direct database access via the ORM is
+not allowed in Airflow 3.0"), donc l'etat de pause n'est pas lisible au
+parse-time. Pour desactiver une source, utiliser la Variable plutot que le
+toggle pause.
 """
 
 import json
@@ -33,14 +39,19 @@ DATASET_RAW_FACTCHECKERS = Dataset("raw/factcheckers")
 DATASET_RAW_FAKENEWSNET = Dataset("raw/fakenewsnet")
 DATASET_CLEAN_ARTICLES = Dataset("clean/articles")
 
-# Tous les datasets raw consommes par le DAG de transformation.
-# Airflow trigger le consumer des qu'AU MOINS UN dataset est mis a jour.
-DATASETS_RAW_ALL = [
-    DATASET_RAW_RSS,
-    DATASET_RAW_NEWSDATA,
-    DATASET_RAW_FACTCHECKERS,
-    DATASET_RAW_FAKENEWSNET,
-]
+# Mapping cle de source (celle de la Variable 'active_sources') -> dataset raw
+# produit par le DAG d'extraction correspondant.
+DATASETS_RAW_BY_SOURCE = {
+    "rss": DATASET_RAW_RSS,
+    "newsdata": DATASET_RAW_NEWSDATA,
+    "factcheckers": DATASET_RAW_FACTCHECKERS,
+    "fakenewsnet": DATASET_RAW_FAKENEWSNET,
+}
+
+# Tous les datasets raw, toutes sources confondues.
+# Une liste simple dans `schedule` = condition ET : tous les datasets doivent
+# etre mis a jour depuis le dernier run du DAG consumer.
+DATASETS_RAW_ALL = list(DATASETS_RAW_BY_SOURCE.values())
 
 # --- Gestion des sources actives ---
 
@@ -77,3 +88,20 @@ def get_active_sources() -> dict[str, bool]:
 def is_source_active(source: str) -> bool:
     """Retourne True si la source est active dans la Variable 'active_sources'."""
     return get_active_sources().get(source, False)
+
+
+def get_active_raw_datasets() -> list[Dataset] | None:
+    """Datasets des sources actives pour le schedule ET de transform_articles.
+
+    Lu au parse-time du DAG : le dag-processor re-parse les fichiers toutes
+    les ~30 s (min_file_process_interval), donc un changement de la Variable
+    'active_sources' est pris en compte au prochain parse. Une source inactive
+    est exclue de la condition ET (equivalent a "dataset a jour OU source
+    inactive" pour chaque source).
+
+    Retourne None si toutes les sources sont inactives : schedule=None passe
+    le DAG en declenchement manuel uniquement (schedule=[] est invalide).
+    """
+    active = get_active_sources()
+    datasets = [ds for key, ds in DATASETS_RAW_BY_SOURCE.items() if active.get(key, False)]
+    return datasets or None

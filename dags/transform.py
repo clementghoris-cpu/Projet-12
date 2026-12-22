@@ -1,8 +1,13 @@
 """DAG de transformation des articles bruts.
 
-Schedule : dataset-driven. Se trigger des qu'AU MOINS UN des datasets
-raw/* est mis a jour par un DAG d'extraction. Une source inactive ou qui
-n'a rien extrait n'emet pas son dataset et ne bloque donc pas ce DAG.
+Schedule : dataset-driven (ET dynamique). Se trigger quand TOUS les
+datasets des sources actives sont mis a jour. Une source inactive via la
+Variable 'active_sources' est exclue de la condition (prise en compte au
+prochain parse du DAG, ~30 s). Le toggle pause de l'UI n'est PAS pris en
+compte (Airflow 3 interdit la lecture de la base au parse-time) : le DAG
+d'une source en pause bloque la condition ET — desactiver via la Variable.
+Une source ACTIVE qui n'extrait rien (0 article) emet quand meme son dataset
+(tache en success) : elle ne bloque pas la condition ET.
 
 Dataset produit : clean/articles (consomme par le DAG de load).
 """
@@ -14,7 +19,7 @@ from pathlib import Path
 
 from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
-from common.sources import DATASET_CLEAN_ARTICLES, DATASETS_RAW_ALL
+from common.sources import DATASET_CLEAN_ARTICLES, get_active_raw_datasets
 
 _AIRFLOW_HOME = Path(__file__).resolve().parents[1]
 if str(_AIRFLOW_HOME) not in sys.path:
@@ -24,7 +29,11 @@ logger = logging.getLogger(__name__)
 
 
 def _run_transform(**context) -> dict:
-    """Execute le pipeline de transformation sur tous les raw/* disponibles."""
+    """Execute le pipeline de transformation sur les raw/* en attente.
+
+    Seuls les articles_*.json non suffixes '.processed' sont lus ; les fichiers
+    traites sont renommes en '.processed' apres l'export (cf. src/transform/).
+    """
     from src.transform.config import TransformConfig
     from src.transform.pipeline import run_pipeline
 
@@ -54,7 +63,7 @@ def _run_transform(**context) -> dict:
 with DAG(
     dag_id="transform_articles",
     description="Transformation raw/* -> clean/articles (Parquet)",
-    schedule=DATASETS_RAW_ALL,  # Trigger des qu'au moins un dataset raw est maj
+    schedule=get_active_raw_datasets(),  
     start_date=datetime(2026, 12, 1, tzinfo=UTC),
     catchup=False,
     tags=["transform"],

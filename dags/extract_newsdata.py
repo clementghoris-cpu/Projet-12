@@ -1,7 +1,8 @@
 """DAG d'extraction Presse NewsData.io.
 
-Schedule : toutes les 6 heures (quota API plan gratuit).
-Dataset produit : raw/newsdata (uniquement si des articles ont ete ecrits).
+Schedule : une fois par jour
+Dataset produit : raw/newsdata (emis a chaque run, meme si 0 article ecrit :
+la source a ete interrogee, ce n'est pas une erreur).
 
 La source peut etre desactivee via la Variable Airflow 'active_sources'
 (Admin > Variables) sans modifier ce fichier.
@@ -27,7 +28,7 @@ SOURCE_KEY = "newsdata"
 
 
 def _run_extract(**context) -> dict:
-    """Execute le pipeline NewsData.io. Skippe si inactive ou si 0 article ecrit."""
+    """Execute le pipeline NewsData.io. Skippe uniquement si la source est inactive."""
     if not is_source_active(SOURCE_KEY):
         logger.info("Source '%s' desactivee via Variable 'active_sources', skip.", SOURCE_KEY)
         raise AirflowSkipException(f"Source '{SOURCE_KEY}' desactivee")
@@ -38,7 +39,7 @@ def _run_extract(**context) -> dict:
     config = Config(
         source_url="bbc.com",
         language="en",
-        max_articles=30,
+        max_articles=10,
         api_key=load_newsdata_api_key(),
     )
     result = run_pipeline(config)
@@ -47,8 +48,7 @@ def _run_extract(**context) -> dict:
     logger.info("Extract NewsData termine : %d articles ecrits.", articles_ecrits)
 
     if articles_ecrits == 0:
-        logger.info("Aucun article extrait, dataset raw/newsdata non emis (skip).")
-        raise AirflowSkipException("0 article extrait")
+        logger.info("Aucun article extrait, dataset raw/newsdata emis quand meme.")
 
     return {"run_ts": result["run_ts"], "articles_ecrits": articles_ecrits}
 
@@ -56,7 +56,7 @@ def _run_extract(**context) -> dict:
 with DAG(
     dag_id="extract_newsdata",
     description="Extraction Presse NewsData.io (BBC) -> raw/newsdata",
-    schedule="0 */6 * * *",
+    schedule="0 7 * * *",  # 7h du matin, une fois par jour
     start_date=datetime(2026, 12, 1, tzinfo=UTC),
     catchup=False,
     tags=["extract", "presse", "newsdata"],

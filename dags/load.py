@@ -3,8 +3,10 @@
 Schedule : dataset-driven. Se trigger quand le dataset clean/articles
 est mis a jour par le DAG de transformation.
 
-Lit le fichier Parquet le plus recent et l'insere dans la table articles
-(gestion des doublons via on_conflict_do_nothing sur la cle primaire id).
+Lit les fichiers Parquet en attente (non suffixes '.processed'), les insere
+dans la table articles dans l'ordre chronologique puis les renomme en
+'.processed' (gestion des doublons via on_conflict_do_nothing sur la cle
+primaire id). Un fichier en erreur reste en attente pour le run suivant.
 """
 
 import logging

@@ -1,7 +1,8 @@
 """DAG d'extraction Fact-checkers (Google Fact Check Tools API).
 
 Schedule : une fois par jour (quota API journalier).
-Dataset produit : raw/factcheckers (uniquement si des articles ont ete ecrits).
+Dataset produit : raw/factcheckers (emis a chaque run, meme si 0 article ecrit :
+la source a ete interrogee, ce n'est pas une erreur).
 
 Deux sources sont extraites a chaque run : snopes (EN) et afp-factuel (FR).
 La source peut etre desactivee via la Variable Airflow 'active_sources'.
@@ -37,7 +38,7 @@ def _run_extract_for_source(source: str) -> int:
 
     config = Config(
         source=source,
-        max_articles=30,
+        max_articles=10,
         api_key=load_google_api_key(),
     )
     result = run_pipeline(config)
@@ -45,7 +46,7 @@ def _run_extract_for_source(source: str) -> int:
 
 
 def _run_extract(**context) -> dict:
-    """Execute les pipelines fact-checkers. Skippe si inactive ou si 0 article au total."""
+    """Execute les pipelines fact-checkers. Skippe uniquement si la source est inactive."""
     if not is_source_active(SOURCE_KEY):
         logger.info("Source '%s' desactivee via Variable 'active_sources', skip.", SOURCE_KEY)
         raise AirflowSkipException(f"Source '{SOURCE_KEY}' desactivee")
@@ -58,15 +59,14 @@ def _run_extract(**context) -> dict:
             details[source] = n
             total_ecrits += n
             logger.info("  %s : %d articles ecrits", source, n)
-        except Exception as exc:
+        except Exception as exc:  #noqa BLE001
             logger.error("Echec extraction %s : %s", source, exc)
             details[source] = -1  # marque l'echec sans faire echouer tout le DAG
 
     logger.info("Extract Fact-checkers termine : %d articles ecrits au total.", total_ecrits)
 
     if total_ecrits == 0:
-        logger.info("Aucun article extrait, dataset raw/factcheckers non emis (skip).")
-        raise AirflowSkipException("0 article extrait")
+        logger.info("Aucun article extrait, dataset raw/factcheckers emis quand meme.")
 
     return {"articles_ecrits": total_ecrits, "details": details}
 
@@ -74,7 +74,7 @@ def _run_extract(**context) -> dict:
 with DAG(
     dag_id="extract_factcheckers",
     description="Extraction Fact-checkers (Snopes + AFP Factuel) -> raw/factcheckers",
-    schedule="0 6 * * *",  # 6h du matin, une fois par jour
+    schedule="0 7 * * *",  # 7h du matin, une fois par jour
     start_date=datetime(2026, 12, 1, tzinfo=UTC),
     catchup=False,
     tags=["extract", "factcheckers"],
