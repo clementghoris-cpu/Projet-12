@@ -62,7 +62,7 @@ with DAG(
     tags=["extract", "presse", "newsdata"],
     default_args={
         "retries": 3,
-        "retry_delay": 600,  # 10 min (quota API)
+        "retry_delay": 300,  
     },
 ) as dag:
 

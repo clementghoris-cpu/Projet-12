@@ -79,7 +79,7 @@ with DAG(
     catchup=False,
     tags=["extract", "factcheckers"],
     default_args={
-        "retries": 2,
+        "retries": 3,
         "retry_delay": 300,
     },
 ) as dag:

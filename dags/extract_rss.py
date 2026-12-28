@@ -59,7 +59,7 @@ with DAG(
     tags=["extract", "presse", "rss"],
     default_args={
         "retries": 3,
-        "retry_delay": 300,  # 5 min entre retries (reseau capricieux)
+        "retry_delay": 300,  
     },
 ) as dag:
 
