@@ -142,6 +142,28 @@ services:
       <<: *airflow-common-env
     user: "0:0"
 
+  # Dashboard Streamlit de suivi des KPIs du pipeline (lit les rapports de run
+  # JSON). Independant d'Airflow : `docker compose up dashboard` suffit.
+  # Les rapports sont les memes que ceux ecrits par les conteneurs Airflow
+  # (meme dossier ressources/data monte, en lecture seule).
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    ports:
+      # port hote configurable (defaut 8501) : mettre DASHBOARD_PORT=8502 dans
+      # .env si une instance Streamlit locale occupe deja le 8501
+      - "${DASHBOARD_PORT:-8501}:8501"
+    volumes:
+      - ${AIRFLOW_PROJ_DIR:-.}/ressources/data:/app/ressources/data:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
 volumes:
   postgres-db-volume:
   pgadmin-data:
