@@ -9,6 +9,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULT_INPUT_DIR = PROJECT_ROOT / "ressources" / "data" / "transform"
+DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "ressources" / "data" / "load"
 
 
 @dataclass
@@ -17,6 +18,8 @@ class LoadConfig:
 
     input_dir : repertoire contenant les fichiers articles_*.parquet produits
     par src/transform/.
+    output_dir : repertoire ou sont sauves les rapports de run JSON
+    (rapport_run_<run_ts>.json).
     db_host, db_port, db_name, db_user, db_password : connexion PostgreSQL.
     Par defaut, les valeurs sont lues depuis les variables d'environnement
     POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER,
@@ -25,6 +28,7 @@ class LoadConfig:
     """
 
     input_dir: Path = DEFAULT_INPUT_DIR
+    output_dir: Path = DEFAULT_OUTPUT_DIR
     db_host: str = "localhost"
     db_port: int = 5432
     db_name: str = "articles"
@@ -61,6 +65,8 @@ def parse_args(argv: list[str] | None = None) -> LoadConfig:
     )
     parser.add_argument("--input-dir", type=Path, default=DEFAULT_INPUT_DIR,
                         help="repertoire des fichiers Parquet (defaut: ressources/data/transform)")
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
+                        help="repertoire des rapports de run (defaut: ressources/data/load)")
     parser.add_argument("--db-host", default=None, help="hote PostgreSQL")
     parser.add_argument("--db-port", type=int, default=None, help="port PostgreSQL")
     parser.add_argument("--db-name", default=None, help="nom de la base")
@@ -69,7 +75,7 @@ def parse_args(argv: list[str] | None = None) -> LoadConfig:
     parser.add_argument("--verbose", action="store_true", help="logs niveau DEBUG")
     args = parser.parse_args(argv)
 
-    config = LoadConfig(input_dir=args.input_dir, verbose=args.verbose)
+    config = LoadConfig(input_dir=args.input_dir, output_dir=args.output_dir, verbose=args.verbose)
     # Surcharge CLI prioritaire sur env
     if args.db_host is not None:
         config.db_host = args.db_host

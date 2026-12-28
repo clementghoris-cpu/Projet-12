@@ -124,6 +124,7 @@ def run_pipeline(config: TransformConfig) -> dict:
         "run_id": run_ts,
         "date_collecte": date_collecte.isoformat().replace("+00:00", "Z"),
         "pipeline": "transform",
+        "duree_secondes": round((datetime.now(UTC) - date_collecte).total_seconds(), 3),
         "config": config.to_dict(),
         "fichiers_lus": fichiers_lus,
         "stats": stats,
@@ -152,6 +153,8 @@ def run_pipeline(config: TransformConfig) -> dict:
         if renommes:
             # le rapport a ete ecrit avant les renommages : on le re-ecrit pour
             # y inclure le champ 'processed_as' de chaque fichier traite
+            # (duree_secondes est recalculee pour couvrir aussi le marquage)
+            rapport["duree_secondes"] = round((datetime.now(UTC) - date_collecte).total_seconds(), 3)
             Path(sorties["rapport"]).write_text(
                 json.dumps(rapport, ensure_ascii=False, indent=2), encoding="utf-8")
 

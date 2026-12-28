@@ -7,12 +7,14 @@ Etapes :
 3. Insertion de chaque fichier dans l'ordre chronologique (run_ts dans le
    nom), avec gestion des doublons (on_conflict_do_nothing sur la cle
    primaire id), puis renommage en '.processed' apres commit ;
-4. Rapport de run JSON.
+4. Rapport de run JSON sauvegarde dans output_dir (rapport_run_<run_ts>.json,
+   avec duree_secondes).
 
 Un fichier en erreur reste en attente : il sera repris au prochain run
 (les insertions etant idempotentes, le re-jeu est sans risque).
 """
 
+import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
@@ -94,7 +96,8 @@ def _insert_dataframe(conn, df: pd.DataFrame, source: str) -> dict:
 
 def run_pipeline(config: LoadConfig) -> dict:
     """Execute une run complete de loading. Retourne le resume."""
-    run_ts = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
+    debut = datetime.now(UTC)
+    run_ts = debut.strftime("%Y%m%d_%H%M%S")
     setup_logging(config.verbose)
 
     logger.info("run %s demarree - input=%s db=%s@%s:%d/%s",
@@ -112,9 +115,18 @@ def run_pipeline(config: LoadConfig) -> dict:
         "erreurs": [],
     }
 
+    def _finalize() -> dict:
+        """Ajoute duree_secondes, sauvegarde le rapport de run JSON, retourne le resume."""
+        stats["duree_secondes"] = round((datetime.now(UTC) - debut).total_seconds(), 3)
+        config.output_dir.mkdir(parents=True, exist_ok=True)
+        rapport_path = config.output_dir / f"rapport_run_{run_ts}.json"
+        rapport_path.write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
+        logger.info("rapport: %s", rapport_path.name)
+        return stats
+
     parquet_files = _find_pending_parquets(config.input_dir)
     if not parquet_files:
-        return stats
+        return _finalize()
 
     engine = create_engine(config.sqlalchemy_url)
 
@@ -157,11 +169,11 @@ def run_pipeline(config: LoadConfig) -> dict:
             "fichier": None,
             "erreur": f"connexion: {exc}",
         })
-        return stats
+        return _finalize()
     finally:
         engine.dispose()
 
     logger.info("run %s terminee - %d insere(s), %d doublon(s), %d erreur(s)",
                 run_ts, stats["total_inseres"], stats["total_doublons"],
                 len(stats["erreurs"]))
-    return stats
+    return _finalize()

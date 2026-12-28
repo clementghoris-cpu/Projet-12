@@ -68,6 +68,7 @@ def finalize_run(config: BaseConfig, run: RunInfo, articles: list[dict], rapport
     """Finalise la run : sauvegarde articles + rapport, loggue, retourne le resume."""
     stats.articles_ecrits = len(articles)
     rapport["stats"] = stats.to_dict()
+    rapport["duree_secondes"] = round((datetime.now(UTC) - run.date_collecte).total_seconds(), 3)
     sorties = save_run(config.output_dir, articles, rapport, run.run_ts, prefix=prefix)
     logger.info(
         "run %s terminee - %d articles ecrits, %d erreur(s) tracee(s)",
