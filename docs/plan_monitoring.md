@@ -19,7 +19,7 @@ Ce document décrit les différents composants surveillés, les KPIs générés 
 | Dashboard | Visualisation des rapports de run | restart: unless-stopped; healthcheck HTTP */healthz* toutes les 30 s | Joignabilité, agrégation de tous les 'rapport_run_*.json', auto-refresh |
 | Variable Airflow *active_sources* | Active/désactive les sources sans modifier le code | Admin > Variables (UI Airflow) | Cohérence entre sources actives et datasets attendus |
 
-Point d'attention : une source **active** qui extrait 0 article émet quand même son dataset (tâche en succès, par conception). L'alerte « 0 article » doit donc reposer sur le KPI, pas sur l'état du run Airflow.
+Point d'attention : une source active qui extrait 0 article émet quand même son dataset (tâche en succès, par conception). L'alerte « 0 article » doit donc reposer sur le KPI, pas sur l'état du run Airflow.
 
 
 ## 2. Indicateurs (KPIs) suivis
@@ -73,7 +73,7 @@ Comportement réel du pipeline par type d'erreur et KPI dégradé.
 | Contrôle | Type | Fréquence | Responsable | Outil / configuration |
 |---|---|---|---|---|
 | Retry des tâches en échec | Automatique | À chaque échec | Airflow | `default_args` (`retries`, `retry_delay`) des DAGs |
-| Healthchecks conteneurs (postgres, apiserver, scheduler, dag-processor, dashboard) | Automatique | Toutes les 10–30 s (`restart: always`, ou `unless-stopped` pour le dashboard) | Docker | `docker-compose.yaml` |
+| Healthchecks conteneurs (postgres, apiserver, scheduler, dag-processor, dashboard) | Automatique | Toutes les 10–30 s (`restart: always`, ou `unless-stopped` pour le dashboard) | Docker | docker-compose.yaml |
 | Production des rapports de run JSON | Automatique | À chaque run de chaque pipeline | Pipelines | `ressources/data/**/rapport_run_*.json` |
 | Extraction des sources | Automatique | Quotidien, 7 h UTC | Airflow | `dags/extract_*.py` (`0 7 * * *`) |
 | Contrôle des seuils (section 3) sur les rapports du jour | Humain | Quotidien | Exploitant | Dashboard + UI Airflow |
